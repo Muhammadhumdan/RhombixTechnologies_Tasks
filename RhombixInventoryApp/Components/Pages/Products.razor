@@ -1,0 +1,132 @@
+﻿@page "/products"
+@rendermode InteractiveServer
+@using RhombixInventoryApp.Models
+@using RhombixInventoryApp.Data
+@using Microsoft.EntityFrameworkCore
+@inject AppDbContext DbContext
+
+<h3>Products</h3>
+
+<!-- ===== ERROR BANNER — shows the real error message if something fails ===== -->
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div style="background:#f8d7da; color:#721c24; padding:10px; margin-bottom:10px;">
+        ERROR: @errorMessage
+    </div>
+}
+
+<!-- ===== ADD NEW PRODUCT FORM ===== -->
+<EditForm Model="@newProduct" OnValidSubmit="AddProduct">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <InputText @bind-Value="newProduct.Name" placeholder="Product name" />
+    <InputNumber @bind-Value="newProduct.Price" placeholder="Price" />
+    <InputNumber @bind-Value="newProduct.StockQuantity" placeholder="Stock" />
+
+    <InputSelect @bind-Value="newProduct.CategoryId">
+        <option value="0">-- Select Category --</option>
+        @foreach (var c in categories)
+        {
+            <option value="@c.Id">@c.Name</option>
+        }
+    </InputSelect>
+
+    <InputSelect @bind-Value="newProduct.SupplierId">
+        <option value="0">-- Select Supplier --</option>
+        @foreach (var s in suppliers)
+        {
+            <option value="@s.Id">@s.Name</option>
+        }
+    </InputSelect>
+
+    <button type="submit">Add Product</button>
+</EditForm>
+
+<hr />
+
+<table class="table">
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Price</th>
+            <th>Stock</th>
+            <th>Category</th>
+            <th>Supplier</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var product in products)
+        {
+            <tr class="@(product.StockQuantity <= product.LowStockThreshold ? "table-danger" : "")">
+                <td>@product.Name</td>
+                <td>@product.Price</td>
+                <td>@product.StockQuantity</td>
+                <td>@product.Category?.Name</td>
+                <td>@product.Supplier?.Name</td>
+                <td>
+                    <button @onclick="() => DeleteProduct(product.Id)">Delete</button>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<Product> products = new();
+    private List<Category> categories = new();
+    private List<Supplier> suppliers = new();
+    private Product newProduct = new();
+    private string errorMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        products = await DbContext.Products
+            .Include(p => p.Category)
+            .Include(p => p.Supplier)
+            .ToListAsync();
+
+        categories = await DbContext.Categories.ToListAsync();
+        suppliers = await DbContext.Suppliers.ToListAsync();
+    }
+
+    private async Task AddProduct()
+    {
+        try
+        {
+            DbContext.Products.Add(newProduct);
+            await DbContext.SaveChangesAsync();
+            newProduct = new();
+            await LoadData();
+            errorMessage = "";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.InnerException?.Message ?? ex.Message;
+        }
+    }
+
+    private async Task DeleteProduct(int id)
+    {
+        try
+        {
+            var product = await DbContext.Products.FindAsync(id);
+            if (product != null)
+            {
+                DbContext.Products.Remove(product);
+                await DbContext.SaveChangesAsync();
+                await LoadData();
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.InnerException?.Message ?? ex.Message;
+        }
+    }
+}

@@ -1,0 +1,100 @@
+﻿@page "/suppliers"
+@rendermode InteractiveServer
+@using RhombixInventoryApp.Models
+@using RhombixInventoryApp.Data
+@using Microsoft.EntityFrameworkCore
+@inject AppDbContext DbContext
+
+<h3>Suppliers</h3>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div style="background:#f8d7da; color:#721c24; padding:10px; margin-bottom:10px;">
+        ERROR: @errorMessage
+    </div>
+}
+
+<EditForm Model="@newSupplier" OnValidSubmit="AddSupplier">
+    <DataAnnotationsValidator />
+    <InputText @bind-Value="newSupplier.Name" placeholder="Supplier name" />
+    <InputText @bind-Value="newSupplier.ContactInfo" placeholder="Contact info (phone/email)" />
+    <button type="submit">Add Supplier</button>
+</EditForm>
+
+<hr />
+
+<table class="table">
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Contact Info</th>
+            <th>Products supplied</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var supplier in suppliers)
+        {
+            <tr>
+                <td>@supplier.Name</td>
+                <td>@supplier.ContactInfo</td>
+                <td>@supplier.Products.Count</td>
+                <td>
+                    <button @onclick="() => DeleteSupplier(supplier.Id)">Delete</button>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<Supplier> suppliers = new();
+    private Supplier newSupplier = new();
+    private string errorMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        suppliers = await DbContext.Suppliers
+            .Include(s => s.Products)
+            .ToListAsync();
+    }
+
+    private async Task AddSupplier()
+    {
+        try
+        {
+            DbContext.Suppliers.Add(newSupplier);
+            await DbContext.SaveChangesAsync();
+            newSupplier = new();
+            await LoadData();
+            errorMessage = "";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.InnerException?.Message ?? ex.Message;
+        }
+    }
+
+    private async Task DeleteSupplier(int id)
+    {
+        try
+        {
+            var supplier = await DbContext.Suppliers.FindAsync(id);
+            if (supplier != null)
+            {
+                DbContext.Suppliers.Remove(supplier);
+                await DbContext.SaveChangesAsync();
+                await LoadData();
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.InnerException?.Message ?? ex.Message;
+        }
+    }
+}

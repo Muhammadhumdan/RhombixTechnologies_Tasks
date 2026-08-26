@@ -1,0 +1,119 @@
+﻿@page "/sales"
+@rendermode InteractiveServer
+@using RhombixInventoryApp.Models
+@using RhombixInventoryApp.Data
+@using RhombixInventoryApp.Services
+@using Microsoft.EntityFrameworkCore
+@inject AppDbContext DbContext
+@inject InventoryService InventoryService
+
+<h3>Sales (Stock Out)</h3>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div style="background:#f8d7da; color:#721c24; padding:10px; margin-bottom:10px;">
+        ERROR: @errorMessage
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(successMessage))
+{
+    <div style="background:#d4edda; color:#155724; padding:10px; margin-bottom:10px;">
+        @successMessage
+    </div>
+}
+
+<div>
+    <select @bind="selectedProductId">
+        <option value="0">-- Select Product --</option>
+        @foreach (var p in products)
+        {
+            <option value="@p.Id">@p.Name (current stock: @p.StockQuantity)</option>
+        }
+    </select>
+
+    <input type="number" @bind="quantity" placeholder="Quantity sold" />
+
+    <button @onclick="SubmitSale">Record Sale</button>
+</div>
+
+<hr />
+
+<h4>Sale History</h4>
+<table class="table">
+    <thead>
+        <tr>
+            <th>Product</th>
+            <th>Quantity</th>
+            <th>Date</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var sale in sales)
+        {
+            <tr>
+                <td>@sale.Product?.Name</td>
+                <td>@sale.Quantity</td>
+                <td>@sale.SaleDate.ToString("dd MMM yyyy, hh:mm tt")</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<Product> products = new();
+    private List<Sale> sales = new();
+
+    private int selectedProductId = 0;
+    private int quantity = 0;
+
+    private string errorMessage = "";
+    private string successMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        products = await DbContext.Products.ToListAsync();
+
+        sales = await DbContext.Sales
+            .Include(s => s.Product)
+            .OrderByDescending(s => s.SaleDate)
+            .ToListAsync();
+    }
+
+    private async Task SubmitSale()
+    {
+        errorMessage = "";
+        successMessage = "";
+
+        if (selectedProductId == 0)
+        {
+            errorMessage = "Please select a product.";
+            return;
+        }
+        if (quantity <= 0)
+        {
+            errorMessage = "Quantity must be greater than 0.";
+            return;
+        }
+
+        // RecordSaleAsync returns false if there isn't enough stock — this is the guard we wrote earlier
+        bool success = await InventoryService.RecordSaleAsync(selectedProductId, quantity);
+
+        if (success)
+        {
+            successMessage = "Sale recorded successfully — stock updated.";
+            selectedProductId = 0;
+            quantity = 0;
+            await LoadData();
+        }
+        else
+        {
+            errorMessage = "Not enough stock available for this sale.";
+        }
+    }
+}

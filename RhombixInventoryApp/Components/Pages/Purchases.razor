@@ -1,0 +1,125 @@
+﻿@page "/purchases"
+@rendermode InteractiveServer
+@using RhombixInventoryApp.Models
+@using RhombixInventoryApp.Data
+@using RhombixInventoryApp.Services
+@using Microsoft.EntityFrameworkCore
+@inject AppDbContext DbContext
+@inject InventoryService InventoryService
+
+<h3>Purchases (Stock In)</h3>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div style="background:#f8d7da; color:#721c24; padding:10px; margin-bottom:10px;">
+        ERROR: @errorMessage
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(successMessage))
+{
+    <div style="background:#d4edda; color:#155724; padding:10px; margin-bottom:10px;">
+        @successMessage
+    </div>
+}
+
+<!-- Simple form: pick a product, enter quantity purchased -->
+<div>
+    <select @bind="selectedProductId">
+        <option value="0">-- Select Product --</option>
+        @foreach (var p in products)
+        {
+            <option value="@p.Id">@p.Name (current stock: @p.StockQuantity)</option>
+        }
+    </select>
+
+    <input type="number" @bind="quantity" placeholder="Quantity purchased" />
+
+    <button @onclick="SubmitPurchase">Record Purchase</button>
+</div>
+
+<hr />
+
+<!-- History table -->
+<h4>Purchase History</h4>
+<table class="table">
+    <thead>
+        <tr>
+            <th>Product</th>
+            <th>Quantity</th>
+            <th>Date</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var purchase in purchases)
+        {
+            <tr>
+                <td>@purchase.Product?.Name</td>
+                <td>@purchase.Quantity</td>
+                <td>@purchase.PurchaseDate.ToString("dd MMM yyyy, hh:mm tt")</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<Product> products = new();
+    private List<Purchase> purchases = new();
+
+    // Bound to the form inputs
+    private int selectedProductId = 0;
+    private int quantity = 0;
+
+    private string errorMessage = "";
+    private string successMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        products = await DbContext.Products.ToListAsync();
+
+        // Include Product so we can show its name in the history table
+        // OrderByDescending shows most recent purchases first
+        purchases = await DbContext.Purchases
+            .Include(p => p.Product)
+            .OrderByDescending(p => p.PurchaseDate)
+            .ToListAsync();
+    }
+
+    private async Task SubmitPurchase()
+    {
+        errorMessage = "";
+        successMessage = "";
+
+        // Basic validation before calling the service
+        if (selectedProductId == 0)
+        {
+            errorMessage = "Please select a product.";
+            return;
+        }
+        if (quantity <= 0)
+        {
+            errorMessage = "Quantity must be greater than 0.";
+            return;
+        }
+
+        // This calls our "stock clerk" service — it updates StockQuantity AND logs the purchase
+        bool success = await InventoryService.RecordPurchaseAsync(selectedProductId, quantity);
+
+        if (success)
+        {
+            successMessage = "Purchase recorded successfully — stock updated.";
+            selectedProductId = 0;
+            quantity = 0;
+            await LoadData(); // refresh product stock numbers + history table
+        }
+        else
+        {
+            errorMessage = "Something went wrong — product may not exist.";
+        }
+    }
+}

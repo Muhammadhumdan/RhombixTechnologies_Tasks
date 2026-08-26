@@ -1,0 +1,100 @@
+﻿@page "/categories"
+@rendermode InteractiveServer
+@using RhombixInventoryApp.Models
+@using RhombixInventoryApp.Data
+@using Microsoft.EntityFrameworkCore
+@inject AppDbContext DbContext
+
+<h3>Categories</h3>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div style="background:#f8d7da; color:#721c24; padding:10px; margin-bottom:10px;">
+        ERROR: @errorMessage
+    </div>
+}
+
+<EditForm Model="@newCategory" OnValidSubmit="AddCategory">
+    <DataAnnotationsValidator />
+    <InputText @bind-Value="newCategory.Name" placeholder="Category name" />
+    <button type="submit">Add Category</button>
+</EditForm>
+
+<hr />
+
+<table class="table">
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Products in this category</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var category in categories)
+        {
+            <tr>
+                <td>@category.Name</td>
+                <!-- Count() here shows how many products depend on this category -->
+                <td>@category.Products.Count</td>
+                <td>
+                    <button @onclick="() => DeleteCategory(category.Id)">Delete</button>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<Category> categories = new();
+    private Category newCategory = new();
+    private string errorMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        // Include Products so we can show the count per category
+        categories = await DbContext.Categories
+            .Include(c => c.Products)
+            .ToListAsync();
+    }
+
+    private async Task AddCategory()
+    {
+        try
+        {
+            DbContext.Categories.Add(newCategory);
+            await DbContext.SaveChangesAsync();
+            newCategory = new();
+            await LoadData();
+            errorMessage = "";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.InnerException?.Message ?? ex.Message;
+        }
+    }
+
+    private async Task DeleteCategory(int id)
+    {
+        try
+        {
+            var category = await DbContext.Categories.FindAsync(id);
+            if (category != null)
+            {
+                DbContext.Categories.Remove(category);
+                await DbContext.SaveChangesAsync();
+                await LoadData();
+            }
+        }
+        catch (Exception ex)
+        {
+            // This will likely fail if products still use this category (foreign key protection)
+            errorMessage = ex.InnerException?.Message ?? ex.Message;
+        }
+    }
+}
